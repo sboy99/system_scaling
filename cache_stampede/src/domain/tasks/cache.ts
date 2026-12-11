@@ -33,7 +33,7 @@ export class TaskCache {
           const cTask = await this.getTask(id);
           if (cTask) return cTask;
           const dTask = await dbCall();
-          if (dTask) this.setTask(dTask);
+          if (dTask) await this.setTask(dTask);
           return dTask;
         } catch (e) {
         } finally {

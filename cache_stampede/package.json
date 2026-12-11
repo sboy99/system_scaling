@@ -3,7 +3,10 @@
   "version": "1.0.50",
   "scripts": {
     "test": "bun test",
-    "dev": "bun run --watch src/main.ts"
+    "dev": "bun run --watch src/main.ts",
+    "dev:naive": "STAMPEDE_PROTECTION=false DB_LATENCY_MS=100 bun run src/main.ts",
+    "dev:protected": "STAMPEDE_PROTECTION=true DB_LATENCY_MS=100 bun run src/main.ts",
+    "bench": "bun run scripts/benchmark.ts"
   },
   "dependencies": {
     "@faker-js/faker": "^10.6.0",

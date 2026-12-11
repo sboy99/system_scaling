@@ -2,9 +2,8 @@ import Redis, { type RedisOptions } from "ioredis";
 import { ConfigSchema, ConfigService } from "./config";
 
 /**
- * Cache stampede protection service.
- * Uses Redis as the backing store for a ready/notify pattern
- * to prevent thundering herd problems.
+ * Thin Redis wrapper: cache reads/writes plus the lock used to
+ * stop cache stampedes (SET NX EX to acquire, token-checked Lua to release).
  */
 export class RedisService {
   private redis: Redis;
@@ -75,35 +74,5 @@ export class RedisService {
   async del(key: string): Promise<boolean> {
     const result = await this.redis.del(key);
     return result > 0;
-  }
-
-  /**
-   * Check if a key is currently being rebuilt (cache stampede protection).
-   * Used to allow only one request to regenerate the cache.
-   */
-  async isReady(key: string): Promise<boolean> {
-    const result = await this.redis.get(key);
-    return result === null;
-  }
-
-  /**
-   * Mark a key as "not ready" (being rebuilt by another request).
-   * Sets a flag with an optional TTL to prevent indefinite blocking.
-   */
-  async setUnready(key: string, ttl?: number): Promise<void> {
-    const unreadyKey = `unready:${key}`;
-    if (ttl) {
-      await this.redis.set(unreadyKey, "1", "EX", ttl);
-    } else {
-      await this.redis.set(unreadyKey, "1");
-    }
-  }
-
-  /**
-   * Clear the "unready" flag after cache rebuild completes.
-   */
-  async setReady(key: string): Promise<void> {
-    const unreadyKey = `unready:${key}`;
-    await this.redis.del(unreadyKey);
   }
 }

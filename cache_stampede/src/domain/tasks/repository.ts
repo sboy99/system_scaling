@@ -2,7 +2,20 @@ import { DatabaseService } from "@/lib/db";
 import { Task } from "./entity";
 
 export class TaskRepository {
-  constructor(private readonly dbService: DatabaseService) {}
+  private reads = 0;
+
+  constructor(
+    private readonly dbService: DatabaseService,
+    private readonly latencyMs = 0,
+  ) {}
+
+  public get readCount(): number {
+    return this.reads;
+  }
+
+  public resetReadCount(): void {
+    this.reads = 0;
+  }
 
   private toTask(row: any): Task {
     return new Task({
@@ -17,7 +30,10 @@ export class TaskRepository {
   }
 
   async findById(id: string): Promise<Task | undefined> {
-    console.log(`[DB]: Finding task by id: ${id}`);
+    this.reads += 1;
+    if (this.latencyMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.latencyMs));
+    }
     const stmt = this.dbService
       .getDatabase()
       .prepare(

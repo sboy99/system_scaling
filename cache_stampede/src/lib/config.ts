@@ -13,6 +13,15 @@ export const ConfigSchema = z.object({
   // Database config
   DATABASE_PATH: z.string().optional(),
 
+  // Stampede lab config
+  // "false" turns the lock off so the stampede can be reproduced (naive mode).
+  STAMPEDE_PROTECTION: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
+  // Simulated per-query latency so one DB read is as slow as a real one.
+  DB_LATENCY_MS: z.coerce.number().int().min(0).default(0),
+
   // Server config
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   HOST: z.string().default("0.0.0.0"),

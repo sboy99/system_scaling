@@ -8,6 +8,7 @@ export class TaskHandler {
     private readonly taskParser: TaskParser,
     private readonly taskCache: TaskCache,
     private readonly taskRepository: TaskRepository,
+    private readonly stampedeProtection = true,
   ) {}
 
   async handleCreate(input: unknown): Promise<void> {
@@ -27,9 +28,28 @@ export class TaskHandler {
     const cTask = await this.taskCache.getTask(id);
     if (cTask) return cTask;
 
-    return await this.taskCache.withNoStampede(id, async () => {
-      return this.taskRepository.findById(id);
-    });
+    const loadFromDb = () => this.taskRepository.findById(id);
+
+    if (!this.stampedeProtection) {
+      // Naive cache-aside: every concurrent miss goes to the database.
+      const task = await loadFromDb();
+      if (task) await this.taskCache.setTask(task);
+      return task;
+    }
+
+    return await this.taskCache.withNoStampede(id, loadFromDb);
+  }
+
+  getStats(): { dbReads: number; stampedeProtection: boolean } {
+    return {
+      dbReads: this.taskRepository.readCount,
+      stampedeProtection: this.stampedeProtection,
+    };
+  }
+
+  async resetStats(id: string): Promise<void> {
+    this.taskRepository.resetReadCount();
+    await this.taskCache.delTask(id);
   }
 
   async handleUpdate(id: string, input: unknown): Promise<Task | undefined> {

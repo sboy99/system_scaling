@@ -25,9 +25,17 @@ class Main {
     const redisService = new RedisService(configService);
     const dbService = new DatabaseService(configService);
     const taskCache = new TaskCache(redisService);
-    const taskRepository = new TaskRepository(dbService);
+    const taskRepository = new TaskRepository(
+      dbService,
+      configService.get("DB_LATENCY_MS"),
+    );
     const taskParser = new TaskParser();
-    const taskHandler = new TaskHandler(taskParser, taskCache, taskRepository);
+    const taskHandler = new TaskHandler(
+      taskParser,
+      taskCache,
+      taskRepository,
+      configService.get("STAMPEDE_PROTECTION"),
+    );
 
     return { taskHandler, configService, dbService };
   }
@@ -76,6 +84,13 @@ class Main {
         status: task.status,
         updatedAt: task.updatedAt,
       };
+    });
+
+    // LAB - how many DB reads happened, and a way to start a cold run
+    app.get("/lab/stats", () => this.taskHandler.getStats());
+    app.post("/lab/reset/:id", async ({ params: { id } }) => {
+      await this.taskHandler.resetStats(id);
+      return { status: "reset" };
     });
 
     // DELETE - DELETE /tasks/:id

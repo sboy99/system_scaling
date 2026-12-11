@@ -51,3 +51,7 @@ _Avoid_: Partition, bucket
 **Replica**:
 A read-only copy of a shard's database.
 _Avoid_: Follower, slave
+
+**UUID v7**:
+A time-ordered Universally Unique Identifier that embeds a Unix timestamp in its prefix, making generated IDs sortable by creation time and suitable for use as database primary keys.
+_Avoid_: UUID v1, UUID v4, random ID, snowflake

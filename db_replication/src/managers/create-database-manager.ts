@@ -1,0 +1,15 @@
+import type { DatabaseManager, Shard } from "@/core/contracts/database-manager";
+import { SqlClientFactory } from "@/shared/adapters/sql-client-factory";
+import type { ConfigService } from "@/shared/helpers/config-service";
+import { HashShardStrategy } from "./hash-shard-strategy";
+import { ShardedDatabaseManager } from "./sharded-database-manager";
+
+/** Single place that turns `SHARDS` config into a database manager (server and CLI share it). */
+export function createDatabaseManager(config: ConfigService): DatabaseManager {
+  const factory = new SqlClientFactory();
+  const shards: Shard[] = config.get("SHARDS").map((shard) => ({
+    primary: factory.create(shard.primary),
+    replicas: shard.replicas.map((url) => factory.create(url)),
+  }));
+  return new ShardedDatabaseManager(shards, new HashShardStrategy());
+}

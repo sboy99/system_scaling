@@ -45,12 +45,27 @@ A layer above repositories that decides which database a request goes to, handli
 _Avoid_: Router, coordinator
 
 **Shard**:
-One partition of a domain's data, selected by a shard key.
+One partition of a domain's data, owned by exactly one place on the hash ring and made up of one or more Nodes.
 _Avoid_: Partition, bucket
 
+**Node**:
+One database server belonging to a shard. It has a name chosen in config, which carries no meaning. Its role (Primary or Replica) is what counts, and the role can change.
+_Avoid_: Instance, server, member
+
+**Primary**:
+The role of the one Node in a shard that accepts writes.
+_Avoid_: Master, leader
+
 **Replica**:
-A read-only copy of a shard's database.
+The role of a Node that holds a read-only copy of its shard's data and can later be promoted to Primary.
 _Avoid_: Follower, slave
+
+**Consistency**:
+How fresh a read must be: strong reads the Primary, eventual may read a Replica that is slightly behind.
+
+**Consistent hashing**:
+The way a key is matched to its shard: shards sit on a ring, so adding or removing a shard moves only a small share of keys, and the order shards are listed in does not matter.
+_Avoid_: Modulo sharding, hash mod N
 
 **UUID v7**:
 A time-ordered Universally Unique Identifier that embeds a Unix timestamp in its prefix, making generated IDs sortable by creation time and suitable for use as database primary keys.

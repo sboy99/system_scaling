@@ -8,38 +8,11 @@ import type { ShardStrategy } from "@/core/contracts/shard-strategy";
 import type { Logger } from "@/core/ports/logger";
 import type { SqlClient } from "@/core/ports/sql-client";
 
-function addressOf(shard: Shard, node: Node): string {
-  return `${shard.name}/${node.name}`;
-}
-
-function primaryOf(shard: Shard): Node {
-  const primary = shard.nodes.find((node) => node.role === "primary");
-  if (!primary) throw new Error(`Shard "${shard.name}" has no primary node`);
-  return primary;
-}
-
-function replicasOf(shard: Shard): Node[] {
-  return shard.nodes.filter((node) => node.role === "replica");
-}
-
-async function withAddress(action: string, address: string, run: () => Promise<void>): Promise<void> {
-  try {
-    await run();
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`${action} failed for ${address}: ${reason}`, { cause: error });
-  }
-}
-
 type NodeAction = "ping" | "close";
 
 interface ShardNode {
   readonly shard: Shard;
   readonly node: Node;
-}
-
-function runOnNode(action: NodeAction, { shard, node }: ShardNode): Promise<void> {
-  return withAddress(action, addressOf(shard, node), () => node.client[action]());
 }
 
 export class ShardedDatabaseManager implements DatabaseManager {
@@ -57,7 +30,7 @@ export class ShardedDatabaseManager implements DatabaseManager {
 
   forWrite(key: string): SqlClient {
     const shard = this.shardFor(key);
-    return this.routed("write", shard, primaryOf(shard));
+    return this.routed("write", shard, this.primaryOf(shard));
   }
 
   forRead(key: string, consistency: Consistency = "strong"): SqlClient {
@@ -66,7 +39,7 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   allForWrite(): readonly SqlClient[] {
-    return this.shards.map((shard) => primaryOf(shard).client);
+    return this.shards.map((shard) => this.primaryOf(shard).client);
   }
 
   allForRead(consistency: Consistency = "strong"): readonly SqlClient[] {
@@ -74,11 +47,11 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   async ping(): Promise<void> {
-    await Promise.all(this.everyNode().map((target) => runOnNode("ping", target)));
+    await Promise.all(this.everyNode().map((target) => this.runOnNode("ping", target)));
   }
 
   async close(): Promise<void> {
-    await Promise.all(this.everyNode().map((target) => runOnNode("close", target)));
+    await Promise.all(this.everyNode().map((target) => this.runOnNode("close", target)));
   }
 
   private shardFor(key: string): Shard {
@@ -89,18 +62,46 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   private routed(operation: "read" | "write", shard: Shard, node: Node): SqlClient {
-    this.logger.info(`Routed ${operation} to ${addressOf(shard, node)}`);
+    this.logger.info(`Routed ${operation} to ${this.addressOf(shard, node)}`);
     return node.client;
   }
 
   private readerOf(shard: Shard, consistency: Consistency): Node {
-    const replicas = replicasOf(shard);
-    if (consistency === "strong" || replicas.length === 0) return primaryOf(shard);
+    const replicas = this.replicasOf(shard);
+    if (consistency === "strong" || replicas.length === 0) return this.primaryOf(shard);
     const replica = replicas[this.replicaCursor++ % replicas.length];
-    return replica ?? primaryOf(shard);
+    return replica ?? this.primaryOf(shard);
   }
 
   private everyNode(): ShardNode[] {
     return this.shards.flatMap((shard) => shard.nodes.map((node) => ({ shard, node })));
+  }
+
+  /** Address used in logs and errors: `shard/node`, e.g. `shard-0/db-a`. */
+  private addressOf(shard: Shard, node: Node): string {
+    return `${shard.name}/${node.name}`;
+  }
+
+  /** The node whose `role` is `primary`. The role is the only source of truth; the node's name is irrelevant. */
+  private primaryOf(shard: Shard): Node {
+    const primary = shard.nodes.find((node) => node.role === "primary");
+    if (!primary) throw new Error(`Shard "${shard.name}" has no primary node`);
+    return primary;
+  }
+
+  /** Every node whose `role` is `replica`, in config order. May be empty. */
+  private replicasOf(shard: Shard): Node[] {
+    return shard.nodes.filter((node) => node.role === "replica");
+  }
+
+  /** Runs `ping` or `close` on one node, wrapping any failure with the node's `shard/node` address. */
+  private async runOnNode(action: NodeAction, { shard, node }: ShardNode): Promise<void> {
+    const address = this.addressOf(shard, node);
+    try {
+      await node.client[action]();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`${action} failed for ${address}: ${reason}`, { cause: error });
+    }
   }
 }

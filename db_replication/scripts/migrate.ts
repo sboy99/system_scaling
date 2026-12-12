@@ -1,9 +1,5 @@
 #!/usr/bin/env bun
-import { createDatabaseManager } from "@/managers/create-database-manager";
-import { DbMigrator } from "@/shared/db/migrator";
-import { FileMigrationReader } from "@/shared/db/file-migration-reader";
-import { SqlMigrationStore } from "@/shared/db/sql-migration-store";
-import { ConfigService } from "@/shared/helpers/config-service";
+import { Main } from "@/main";
 import { ConsoleLogger } from "@/shared/helpers/console-logger";
 
 const USAGE =
@@ -40,23 +36,18 @@ async function run(
   command: Exclude<Command, { kind: "invalid" }>,
 ): Promise<void> {
   const logger = new ConsoleLogger();
-  const databaseManager = createDatabaseManager(new ConfigService(Bun.env), logger);
-  const migrator = new DbMigrator(
-    databaseManager,
-    new FileMigrationReader(),
-    new SqlMigrationStore(),
-  );
+  const main = new Main(Bun.env);
 
   try {
     if (command.kind === "up") {
-      await migrator.migrate();
+      await main.migrate();
       logger.info("Migrations applied");
     } else {
-      await migrator.rollbackTo(command.target);
+      await main.rollbackTo(command.target);
       logger.info("Rolled back", { version: command.target });
     }
   } finally {
-    await databaseManager.close();
+    await main.shutdown();
   }
 }
 

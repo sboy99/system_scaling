@@ -2,10 +2,14 @@ import { Elysia } from "elysia";
 import type { RouteProvider } from "@/core/contracts/route-provider";
 import pkg from "../package.json";
 import type { Cache } from "@/core/ports/cache";
-import type { DatabaseManager } from "@/core/contracts/database-manager";
+import type { DatabaseManager, Shard } from "@/core/contracts/database-manager";
 import { MemoryCache } from "@/shared/adapters/memory-cache";
 import { RedisCache } from "@/shared/adapters/redis-cache";
-import { createDatabaseManager } from "@/managers/create-database-manager";
+import { HashRingShardStrategy } from "@/managers/hash-ring-shard-strategy";
+import { ShardedDatabaseManager } from "@/managers/sharded-database-manager";
+import { PostgresClientCreator } from "@/shared/adapters/postgres-client-creator";
+import { SqlClientFactory } from "@/shared/adapters/sql-client-factory";
+import { SqliteClientCreator } from "@/shared/adapters/sqlite-client-creator";
 import { FileMigrationReader } from "@/shared/db/file-migration-reader";
 import { SqlMigrationStore } from "@/shared/db/sql-migration-store";
 import { DbMigrator } from "@/shared/db/migrator";
@@ -14,6 +18,7 @@ import { ConfigService } from "@/shared/helpers/config-service";
 import { ConsoleLogger } from "@/shared/helpers/console-logger";
 import { HttpErrorMapper } from "@/shared/helpers/http-error-mapper";
 import { ProjectInfo } from "@/shared/helpers/project-info";
+import type { ShardsConfig } from "@/shared/helpers/shards-config";
 import { SystemClock } from "@/shared/helpers/system-clock";
 import { UuidGenerator } from "@/shared/helpers/uuid-generator";
 import { NamespacedUserCache } from "@/domains/user/cache";
@@ -24,6 +29,8 @@ import { SqlUserRepository } from "@/domains/user/repository";
 import { UserService } from "@/domains/user/service";
 import { SystemHandler } from "@/domains/system/handler";
 import { HealthService } from "@/domains/system/health-service";
+
+type ShardConfig = ShardsConfig[number];
 
 /** Composition root: every dependency is built here and injected downward. */
 export class Main {
@@ -39,7 +46,7 @@ export class Main {
 
   constructor(env: Record<string, string | undefined> = Bun.env) {
     this.config = new ConfigService(env);
-    this.databaseManager = createDatabaseManager(this.config, this.logger);
+    this.databaseManager = this.buildDatabaseManager();
     this.migrator = new DbMigrator(
       this.databaseManager,
       new FileMigrationReader(),
@@ -94,8 +101,18 @@ export class Main {
 
   /** Prepares storage without opening a port (used by tests). */
   async initialize(): Promise<void> {
-    await this.migrator.migrate();
+    await this.migrate();
     await this.userRepository.initialize();
+  }
+
+  /** Applies pending migrations on every shard (used by the migrate CLI). */
+  async migrate(): Promise<void> {
+    await this.migrator.migrate();
+  }
+
+  /** Rolls every shard back to `version` (used by the migrate CLI). */
+  async rollbackTo(version: number): Promise<void> {
+    await this.migrator.rollbackTo(version);
   }
 
   private buildApp(handlers: readonly RouteProvider[]): Elysia {
@@ -106,6 +123,28 @@ export class Main {
     );
     handlers.forEach((handler) => app.use(handler.routes()));
     return app;
+  }
+
+  /** Turns the `SHARDS` config into a database manager: one ring over the shard names. */
+  private buildDatabaseManager(): DatabaseManager {
+    const factory = new SqlClientFactory([
+      new SqliteClientCreator(),
+      new PostgresClientCreator(),
+    ]);
+    const shards = this.config.get("SHARDS").map((shard) => this.buildShard(factory, shard));
+    const strategy = new HashRingShardStrategy(shards.map((shard) => shard.name));
+    return new ShardedDatabaseManager(shards, strategy, this.logger);
+  }
+
+  private buildShard(factory: SqlClientFactory, shard: ShardConfig): Shard {
+    return {
+      name: shard.name,
+      nodes: shard.nodes.map((node) => ({
+        name: node.name,
+        role: node.role,
+        client: factory.create(node.url),
+      })),
+    };
   }
 
   private buildCache(): Cache {

@@ -1,6 +1,6 @@
 {
-  "name": "db_replication",
-  "description": "Skeleton for scaling-oriented backend services: domains, core, shared and managers.",
+  "name": "db_scaling",
+  "description": "DB scaling practices",
   "version": "0.1.0",
   "private": true,
   "type": "module",

@@ -13,7 +13,7 @@ export interface Shard {
 export interface DatabaseManager extends HealthCheckable {
   forWrite(key: string): SqlClient;
   forRead(key: string, consistency?: Consistency): SqlClient;
-  allPrimaries(): readonly SqlClient[];
+  allForWrite(): readonly SqlClient[];
   allForRead(consistency?: Consistency): readonly SqlClient[];
   close(): Promise<void>;
 }

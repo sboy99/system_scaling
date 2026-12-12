@@ -44,9 +44,9 @@ describe("ShardedDatabaseManager", () => {
     expect(manager.forRead("k", "eventual")).toBe(primary1);
   });
 
-  test("allPrimaries and allForRead cover every shard", () => {
+  test("allForWrite and allForRead cover every shard", () => {
     const manager = new ShardedDatabaseManager(shards, new FirstShardStrategy());
-    expect(manager.allPrimaries()).toEqual([primary0, primary1]);
+    expect(manager.allForWrite()).toEqual([primary0, primary1]);
     expect(manager.allForRead("eventual")).toEqual([replica0, primary1]);
   });
 

@@ -34,7 +34,7 @@ export class Main {
   private readonly config: ConfigService;
   private readonly logger = new ConsoleLogger();
   private readonly clock = new SystemClock();
-  private readonly databases: DatabaseManager;
+  private readonly databaseManager: DatabaseManager;
   private readonly cache: Cache;
   private readonly migrator: DbMigrator;
   private readonly userRepository: SqlUserRepository;
@@ -42,9 +42,9 @@ export class Main {
 
   constructor(env: Record<string, string | undefined> = Bun.env) {
     this.config = new ConfigService(env);
-    this.databases = createDatabaseManager(this.config);
+    this.databaseManager = createDatabaseManager(this.config);
     this.migrator = new DbMigrator(
-      this.databases,
+      this.databaseManager,
       new FileMigrationReader(),
       new SqlMigrationStore(),
     );
@@ -55,7 +55,7 @@ export class Main {
     );
 
     const userMapper = new UserMapper();
-    this.userRepository = new SqlUserRepository(this.databases, userMapper);
+    this.userRepository = new SqlUserRepository(this.databaseManager, userMapper);
     const userCache = new NamespacedUserCache(
       this.cache,
       userMapper,
@@ -71,7 +71,7 @@ export class Main {
     const userHandler = new UserHandler(new UserParser(), userService);
     const systemHandler = new SystemHandler(
       this.projectInfo,
-      new HealthService({ database: this.databases, cache: this.cache }),
+      new HealthService({ database: this.databaseManager, cache: this.cache }),
     );
 
     this.app = this.buildApp([systemHandler, userHandler]);
@@ -92,7 +92,7 @@ export class Main {
   async shutdown(): Promise<void> {
     if (this.app.server) await this.app.stop();
     await this.cache.close();
-    await this.databases.close();
+    await this.databaseManager.close();
   }
 
   /** Prepares storage without opening a port (used by tests). */

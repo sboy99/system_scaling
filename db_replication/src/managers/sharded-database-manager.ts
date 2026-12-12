@@ -26,7 +26,7 @@ export class ShardedDatabaseManager implements DatabaseManager {
     return this.readerOf(this.shardFor(key), consistency);
   }
 
-  allPrimaries(): readonly SqlClient[] {
+  allForWrite(): readonly SqlClient[] {
     return this.shards.map((shard) => shard.primary);
   }
 

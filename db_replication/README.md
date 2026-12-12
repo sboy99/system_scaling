@@ -48,7 +48,7 @@ Per domain: Handler (HTTP) → Service (logic, depends only on interfaces) → R
 
 ## Scaling behaviour and trade-offs
 
-- **Sharding**: `HashShardStrategy` maps `hash(id) mod shardCount`. Changing the shard count remaps keys, so a resharding plan is needed before changing it on live data.
+- **Sharding**: `HashRingShardStrategy` places each shard on a consistent-hash ring (128 points per shard, SHA-256) by name. Adding a shard moves only about 1/N of keys, shard order in config does not matter, and renaming a shard moves its data.
 - **Replication**: Each `SHARDS` entry has named `nodes`, each with a `role` of `primary` or `replica` (exactly one primary per shard). Reads default to `strong` (primary). Only calls that pass `"eventual"` (user listing) may read a replica and see stale data. Replicas must be provisioned and replicated outside this project.
 - **Email is not the shard key**, so `findByEmail` fans out to every shard, and the unique index only protects within one shard. Two concurrent signups with the same email can land on different shards. Fix when needed with an email → id lookup table or a shared uniqueness store.
 - **Listing** fans out and caps at 100 rows per shard; there is no pagination yet.

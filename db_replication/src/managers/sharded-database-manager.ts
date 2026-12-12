@@ -53,10 +53,9 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   private shardFor(key: string): Shard {
-    const index = this.strategy.shardIndex(key, this.shards.length);
-    const shard = this.shards[index];
-    if (!shard)
-      throw new Error(`Shard strategy returned invalid index ${index}`);
+    const name = this.strategy.shardFor(key);
+    const shard = this.shards.find((candidate) => candidate.name === name);
+    if (!shard) throw new Error(`Shard strategy returned unknown shard "${name}"`);
     return shard;
   }
 

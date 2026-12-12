@@ -6,14 +6,14 @@ import { ShardedDatabaseManager } from "@/managers/sharded-database-manager";
 import { FakeSqlClient } from "./fakes";
 
 class FirstShardStrategy implements ShardStrategy {
-  shardIndex(): number {
-    return 0;
+  shardFor(): string {
+    return "shard-0";
   }
 }
 
 class LastShardStrategy implements ShardStrategy {
-  shardIndex(_key: string, count: number): number {
-    return count - 1;
+  shardFor(): string {
+    return "shard-1";
   }
 }
 
@@ -69,6 +69,11 @@ describe("ShardedDatabaseManager", () => {
     const manager = new ShardedDatabaseManager(swapped, new FirstShardStrategy());
     expect(manager.forWrite("k")).toBe(replica0);
     expect(manager.forRead("k", "eventual")).toBe(primary0);
+  });
+
+  test("throws when the strategy names an unknown shard", () => {
+    const unknown: ShardStrategy = { shardFor: () => "nope" };
+    expect(() => new ShardedDatabaseManager(shards, unknown).forWrite("k")).toThrow('unknown shard "nope"');
   });
 
   test("throws when constructed without shards", () => {

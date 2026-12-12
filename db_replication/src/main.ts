@@ -3,7 +3,6 @@ import type { RouteProvider } from "@/core/contracts/route-provider";
 import pkg from "../package.json";
 import type { Cache } from "@/core/ports/cache";
 import type { DatabaseManager, Shard } from "@/core/contracts/database-manager";
-import { HashShardStrategy } from "@/managers/hash-shard-strategy";
 import { ShardedDatabaseManager } from "@/managers/sharded-database-manager";
 import { MemoryCache } from "@/shared/adapters/memory-cache";
 import { RedisCache } from "@/shared/adapters/redis-cache";

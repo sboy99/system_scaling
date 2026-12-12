@@ -40,7 +40,7 @@ async function run(
   command: Exclude<Command, { kind: "invalid" }>,
 ): Promise<void> {
   const logger = new ConsoleLogger();
-  const databaseManager = createDatabaseManager(new ConfigService(Bun.env));
+  const databaseManager = createDatabaseManager(new ConfigService(Bun.env), logger);
   const migrator = new DbMigrator(
     databaseManager,
     new FileMigrationReader(),

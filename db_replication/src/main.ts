@@ -41,7 +41,7 @@ export class Main {
 
   constructor(env: Record<string, string | undefined> = Bun.env) {
     this.config = new ConfigService(env);
-    this.databaseManager = createDatabaseManager(this.config);
+    this.databaseManager = createDatabaseManager(this.config, this.logger);
     this.migrator = new DbMigrator(
       this.databaseManager,
       new FileMigrationReader(),

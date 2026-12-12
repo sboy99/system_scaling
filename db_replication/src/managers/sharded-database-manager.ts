@@ -6,6 +6,16 @@ import type {
 import type { ShardStrategy } from "@/core/contracts/shard-strategy";
 import type { SqlClient } from "@/core/ports/sql-client";
 
+function primaryOf(shard: Shard): SqlClient {
+  const primary = shard.nodes.find((node) => node.role === "primary");
+  if (!primary) throw new Error(`Shard "${shard.name}" has no primary node`);
+  return primary.client;
+}
+
+function replicasOf(shard: Shard): SqlClient[] {
+  return shard.nodes.filter((node) => node.role === "replica").map((node) => node.client);
+}
+
 export class ShardedDatabaseManager implements DatabaseManager {
   private replicaCursor = 0;
 
@@ -19,7 +29,7 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   forWrite(key: string): SqlClient {
-    return this.shardFor(key).primary;
+    return primaryOf(this.shardFor(key));
   }
 
   forRead(key: string, consistency: Consistency = "strong"): SqlClient {
@@ -27,7 +37,7 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   allForWrite(): readonly SqlClient[] {
-    return this.shards.map((shard) => shard.primary);
+    return this.shards.map(primaryOf);
   }
 
   allForRead(consistency: Consistency = "strong"): readonly SqlClient[] {
@@ -44,7 +54,6 @@ export class ShardedDatabaseManager implements DatabaseManager {
 
   private shardFor(key: string): Shard {
     const index = this.strategy.shardIndex(key, this.shards.length);
-    console.log("Shard No: ", index);
     const shard = this.shards[index];
     if (!shard)
       throw new Error(`Shard strategy returned invalid index ${index}`);
@@ -52,14 +61,13 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   private readerOf(shard: Shard, consistency: Consistency): SqlClient {
-    if (consistency === "strong" || shard.replicas.length === 0)
-      return shard.primary;
-    const replica =
-      shard.replicas[this.replicaCursor++ % shard.replicas.length];
-    return replica ?? shard.primary;
+    const replicas = replicasOf(shard);
+    if (consistency === "strong" || replicas.length === 0) return primaryOf(shard);
+    const replica = replicas[this.replicaCursor++ % replicas.length];
+    return replica ?? primaryOf(shard);
   }
 
   private everyClient(): SqlClient[] {
-    return this.shards.flatMap((shard) => [shard.primary, ...shard.replicas]);
+    return this.shards.flatMap((shard) => shard.nodes.map((node) => node.client));
   }
 }

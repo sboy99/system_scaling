@@ -8,8 +8,12 @@ import { ShardedDatabaseManager } from "./sharded-database-manager";
 export function createDatabaseManager(config: ConfigService): DatabaseManager {
   const factory = new SqlClientFactory();
   const shards: Shard[] = config.get("SHARDS").map((shard) => ({
-    primary: factory.create(shard.primary),
-    replicas: shard.replicas.map((url) => factory.create(url)),
+    name: shard.name,
+    nodes: shard.nodes.map((node) => ({
+      name: node.name,
+      role: node.role,
+      client: factory.create(node.url),
+    })),
   }));
   return new ShardedDatabaseManager(shards, new HashShardStrategy());
 }

@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { Node, NodeRole, Shard } from "@/core/contracts/database-manager";
+import type { SqlClient } from "@/core/ports/sql-client";
 import type { ShardStrategy } from "@/core/contracts/shard-strategy";
 import { ShardedDatabaseManager } from "@/managers/sharded-database-manager";
 import { FakeSqlClient } from "./fakes";
@@ -15,13 +17,15 @@ class LastShardStrategy implements ShardStrategy {
   }
 }
 
+const node = (name: string, role: NodeRole, client: SqlClient): Node => ({ name, role, client });
+
 describe("ShardedDatabaseManager", () => {
   const primary0 = new FakeSqlClient("p0");
   const replica0 = new FakeSqlClient("r0");
   const primary1 = new FakeSqlClient("p1");
-  const shards = [
-    { primary: primary0, replicas: [replica0] },
-    { primary: primary1, replicas: [] },
+  const shards: Shard[] = [
+    { name: "shard-0", nodes: [node("db-a", "primary", primary0), node("replica-1", "replica", replica0)] },
+    { name: "shard-1", nodes: [node("db-b", "primary", primary1)] },
   ];
 
   test("writes go to the primary of the shard chosen by the strategy", () => {
@@ -51,9 +55,20 @@ describe("ShardedDatabaseManager", () => {
   });
 
   test("ping rejects when any client is down", async () => {
-    const broken = [{ primary: primary0, replicas: [new FakeSqlClient("r", false)] }];
+    const broken: Shard[] = [
+      { name: "s", nodes: [node("p", "primary", primary0), node("r", "replica", new FakeSqlClient("r", false))] },
+    ];
     const manager = new ShardedDatabaseManager(broken, new FirstShardStrategy());
     await expect(manager.ping()).rejects.toThrow("r is down");
+  });
+
+  test("writes go to whichever node has the primary role, whatever its name", () => {
+    const swapped: Shard[] = [
+      { name: "shard-0", nodes: [node("db-a", "replica", primary0), node("replica-1", "primary", replica0)] },
+    ];
+    const manager = new ShardedDatabaseManager(swapped, new FirstShardStrategy());
+    expect(manager.forWrite("k")).toBe(replica0);
+    expect(manager.forRead("k", "eventual")).toBe(primary0);
   });
 
   test("throws when constructed without shards", () => {

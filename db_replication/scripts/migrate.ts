@@ -40,9 +40,9 @@ async function run(
   command: Exclude<Command, { kind: "invalid" }>,
 ): Promise<void> {
   const logger = new ConsoleLogger();
-  const databases = createDatabaseManager(new ConfigService(Bun.env));
+  const databaseManager = createDatabaseManager(new ConfigService(Bun.env), logger);
   const migrator = new DbMigrator(
-    databases,
+    databaseManager,
     new FileMigrationReader(),
     new SqlMigrationStore(),
   );
@@ -56,7 +56,7 @@ async function run(
       logger.info("Rolled back", { version: command.target });
     }
   } finally {
-    await databases.close();
+    await databaseManager.close();
   }
 }
 

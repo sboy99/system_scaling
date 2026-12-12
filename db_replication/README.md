@@ -15,7 +15,14 @@ bun run typecheck
 - `GET /health` pings every database (primaries and replicas) and the cache; `200` when all are up, `503` otherwise
 - `POST /users`, `GET /users/:id`, `GET /users`
 
-Real infrastructure (two Postgres shards + Redis): `bun run infra:up`, then set `SHARDS` and `REDIS_URL` as shown in `.env.example`.
+Real infrastructure (two Postgres shards + Redis): `bun run infra:up` starts the compose services `shard-0`, `shard-1` and `redis`. Then set `SHARDS` and `REDIS_URL` as shown in `.env.example`:
+
+```sh
+SHARDS='[{"name":"shard-0","nodes":[{"name":"db-a","url":"postgres://app:app@localhost:5433/app","role":"primary"}]},{"name":"shard-1","nodes":[{"name":"db-b","url":"postgres://app:app@localhost:5434/app","role":"primary"}]}]'
+REDIS_URL=redis://localhost:6380
+```
+
+Shard and node names use lowercase letters, digits and hyphens. Renaming a shard moves its data on the hash ring.
 
 ## Layout
 
@@ -48,8 +55,8 @@ Per domain: Handler (HTTP) → Service (logic, depends only on interfaces) → R
 
 ## Scaling behaviour and trade-offs
 
-- **Sharding**: `HashShardStrategy` maps `hash(id) mod shardCount`. Changing the shard count remaps keys, so a resharding plan is needed before changing it on live data.
-- **Replication**: `SHARDS` entries may list `replicas`. Reads default to `strong` (primary). Only calls that pass `"eventual"` (user listing) may read a replica and see stale data. Replicas must be provisioned and replicated outside this project.
+- **Sharding**: `HashRingShardStrategy` places each shard on a consistent-hash ring (128 points per shard, SHA-256) by name. Adding a shard moves only about 1/N of keys, shard order in config does not matter, and renaming a shard moves its data.
+- **Replication**: Each `SHARDS` entry has named `nodes`, each with a `role` of `primary` or `replica` (exactly one primary per shard). Reads default to `strong` (primary). Only calls that pass `"eventual"` (user listing) may read a replica and see stale data. Replicas must be provisioned and replicated outside this project.
 - **Email is not the shard key**, so `findByEmail` fans out to every shard, and the unique index only protects within one shard. Two concurrent signups with the same email can land on different shards. Fix when needed with an email → id lookup table or a shared uniqueness store.
 - **Listing** fans out and caps at 100 rows per shard; there is no pagination yet.
 - **Cache** is single-node, namespaced per domain (`user:{id}`); cache errors are logged and treated as misses.

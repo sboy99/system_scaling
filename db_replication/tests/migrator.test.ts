@@ -63,7 +63,7 @@ class FakeDatabaseManager implements DatabaseManager {
   forRead(): SqlClient {
     return this.primaries[0]!;
   }
-  allPrimaries(): readonly SqlClient[] {
+  allForWrite(): readonly SqlClient[] {
     return this.primaries;
   }
   allForRead(): readonly SqlClient[] {

@@ -1,25 +1,7 @@
 import { z } from "zod";
+import { ShardsSchema } from "./shards-config";
 
-const DEFAULT_SHARDS = '[{"primary":"sqlite://:memory:"}]';
 const MAX_PORT = 65535;
-
-const ShardConfigSchema = z.object({
-  primary: z.string().min(1),
-  replicas: z.array(z.string().min(1)).default([]),
-});
-
-const ShardsSchema = z
-  .string()
-  .default(DEFAULT_SHARDS)
-  .transform((raw, ctx) => {
-    try {
-      return JSON.parse(raw) as unknown;
-    } catch {
-      ctx.addIssue({ code: "custom", message: "SHARDS must be valid JSON" });
-      return z.NEVER;
-    }
-  })
-  .pipe(z.array(ShardConfigSchema).min(1));
 
 export const ConfigSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(3000),
@@ -38,7 +20,10 @@ export class ConfigService {
   constructor(env: Record<string, string | undefined>) {
     const result = ConfigSchema.safeParse(env);
     if (!result.success) {
-      throw new Error(`Configuration validation failed: ${result.error.message}`);
+      const details = result.error.issues
+        .map((issue) => `${issue.path.join(".") || "config"}: ${issue.message}`)
+        .join("; ");
+      throw new Error(`Configuration validation failed: ${details}`);
     }
     this.config = result.data;
   }

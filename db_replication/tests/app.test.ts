@@ -25,7 +25,7 @@ describe("app (in-memory SQLite shard, in-memory cache)", () => {
   test("GET / returns project name, description, version and commit", async () => {
     const body = await (await send("/")).json();
     expect(body).toEqual({
-      name: "skeleton",
+      name: "db_replication",
       description: expect.any(String),
       version: expect.any(String),
       commit: "abc1234",
@@ -73,6 +73,26 @@ describe("app (in-memory SQLite shard, in-memory cache)", () => {
   test("returns 404 for an unknown user and an unknown route", async () => {
     expect((await send(`/users/${VALID_UUID}`)).status).toBe(404);
     expect((await send("/nothing")).status).toBe(404);
+  });
+});
+
+describe("app with named shards and nodes", () => {
+  const SHARDS = JSON.stringify([
+    {
+      name: "shard-0",
+      nodes: [
+        { name: "db-a", url: "sqlite://:memory:", role: "primary" },
+        { name: "replica-1", url: "sqlite://:memory:", role: "replica" },
+      ],
+    },
+  ]);
+
+  test("boots and passes the health check", async () => {
+    const main = new Main({ SHARDS });
+    await main.initialize();
+    const response = await main.app.handle(new Request("http://localhost/health"));
+    expect(response.status).toBe(200);
+    await main.shutdown();
   });
 });
 

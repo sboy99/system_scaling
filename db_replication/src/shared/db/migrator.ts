@@ -4,7 +4,7 @@ import type { Migration, MigrationReader, MigrationStore } from "./contracts";
 
 export class DbMigrator {
   constructor(
-    private readonly databases: DatabaseManager,
+    private readonly databaseManager: DatabaseManager,
     private readonly reader: MigrationReader,
     private readonly store: MigrationStore,
   ) {}
@@ -74,7 +74,7 @@ export class DbMigrator {
     work: (client: SqlClient) => Promise<void>,
   ): Promise<void> {
     const results = await Promise.allSettled(
-      this.databases.allPrimaries().map(work),
+      this.databaseManager.allForWrite().map(work),
     );
     const failures = results.flatMap((result, shard) =>
       result.status === "rejected" ? [{ shard, reason: result.reason }] : [],

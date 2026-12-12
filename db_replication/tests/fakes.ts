@@ -29,6 +29,9 @@ export class FakeSqlClient implements SqlClient {
     return [];
   }
   async execute(): Promise<void> {}
+  async transaction<T>(work: (tx: SqlClient) => Promise<T>): Promise<T> {
+    return work(this);
+  }
   async ping(): Promise<void> {
     this.pings += 1;
     if (!this.healthy) throw new Error(`${this.name} is down`);

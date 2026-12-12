@@ -16,6 +16,18 @@ export class SqliteClient implements SqlClient {
     this.db.query(sql).run(...params);
   }
 
+  async transaction<T>(work: (tx: SqlClient) => Promise<T>): Promise<T> {
+    this.db.run("BEGIN");
+    try {
+      const result = await work(this);
+      this.db.run("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.run("ROLLBACK");
+      throw error;
+    }
+  }
+
   async ping(): Promise<void> {
     this.db.query("SELECT 1").get();
   }

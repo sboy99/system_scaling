@@ -8,6 +8,10 @@ import { ShardedDatabaseManager } from "@/managers/sharded-database-manager";
 import { MemoryCache } from "@/shared/adapters/memory-cache";
 import { RedisCache } from "@/shared/adapters/redis-cache";
 import { SqlClientFactory } from "@/shared/adapters/sql-client-factory";
+import { createDatabaseManager } from "@/managers/create-database-manager";
+import { FileMigrationReader } from "@/shared/db/file-migration-reader";
+import { SqlMigrationStore } from "@/shared/db/sql-migration-store";
+import { DbMigrator } from "@/shared/db/migrator";
 import { CommitResolver } from "@/shared/helpers/commit-resolver";
 import { ConfigService } from "@/shared/helpers/config-service";
 import { ConsoleLogger } from "@/shared/helpers/console-logger";
@@ -32,12 +36,18 @@ export class Main {
   private readonly clock = new SystemClock();
   private readonly databases: DatabaseManager;
   private readonly cache: Cache;
+  private readonly migrator: DbMigrator;
   private readonly userRepository: SqlUserRepository;
   private readonly projectInfo: ProjectInfo;
 
   constructor(env: Record<string, string | undefined> = Bun.env) {
     this.config = new ConfigService(env);
-    this.databases = this.buildDatabaseManager();
+    this.databases = createDatabaseManager(this.config);
+    this.migrator = new DbMigrator(
+      this.databases,
+      new FileMigrationReader(),
+      new SqlMigrationStore(),
+    );
     this.cache = this.buildCache();
     this.projectInfo = new ProjectInfo(
       pkg,
@@ -68,7 +78,7 @@ export class Main {
   }
 
   async boot(): Promise<void> {
-    await this.userRepository.initialize();
+    await this.initialize();
     this.app.listen({
       hostname: this.config.get("HOST"),
       port: this.config.get("PORT"),
@@ -87,6 +97,7 @@ export class Main {
 
   /** Prepares storage without opening a port (used by tests). */
   async initialize(): Promise<void> {
+    await this.migrator.migrate();
     await this.userRepository.initialize();
   }
 
@@ -98,15 +109,6 @@ export class Main {
     );
     handlers.forEach((handler) => app.use(handler.routes()));
     return app;
-  }
-
-  private buildDatabaseManager(): DatabaseManager {
-    const factory = new SqlClientFactory();
-    const shards: Shard[] = this.config.get("SHARDS").map((shard) => ({
-      primary: factory.create(shard.primary),
-      replicas: shard.replicas.map((url) => factory.create(url)),
-    }));
-    return new ShardedDatabaseManager(shards, new HashShardStrategy());
   }
 
   private buildCache(): Cache {

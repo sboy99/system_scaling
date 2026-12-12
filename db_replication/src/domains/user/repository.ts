@@ -15,14 +15,18 @@ export class SqlUserRepository implements UserRepository {
   ) {}
 
   async initialize(): Promise<void> {
-    const ddl = `CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )`;
-    await Promise.all(this.databases.allPrimaries().map((db) => db.execute(ddl)));
+    await Promise.all(
+      this.databases.allPrimaries().map(async (db) => {
+        try {
+          await db.query<{ one: number }>(`SELECT 1 AS one FROM users LIMIT 1`);
+        } catch (cause) {
+          throw new Error(
+            "Cannot read table 'users'. Run database migrations and check the database is reachable.",
+            { cause },
+          );
+        }
+      }),
+    );
   }
 
   async create(user: User): Promise<void> {

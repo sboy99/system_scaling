@@ -53,4 +53,4 @@ Per domain: Handler (HTTP) → Service (logic, depends only on interfaces) → R
 - **Email is not the shard key**, so `findByEmail` fans out to every shard, and the unique index only protects within one shard. Two concurrent signups with the same email can land on different shards. Fix when needed with an email → id lookup table or a shared uniqueness store.
 - **Listing** fans out and caps at 100 rows per shard; there is no pagination yet.
 - **Cache** is single-node, namespaced per domain (`user:{id}`); cache errors are logged and treated as misses.
-- Schema is created with `CREATE TABLE IF NOT EXISTS` at boot; there is no migration tool.
+- **Migrations** live in `migrations/NNNN_name.{up,down}.sql` and are applied per primary at boot (inside a transaction each; a failing shard is retried on the next run). Run them by hand with `bun run migrate up`, or `bun run migrate down <version> --yes` to roll back (destructive, so `--yes` is required). Concurrent starters are safe: a lost race is detected and ignored. Each file runs as one `execute` call, so keep multi-statement scripts to what your driver accepts.

@@ -8,6 +8,7 @@
     "dev": "bun run --watch src/main.ts",
     "start": "bun run src/main.ts",
     "test": "bun test",
+    "migrate": "bun run scripts/migrate.ts",
     "typecheck": "tsc --noEmit",
     "infra:up": "docker compose up -d",
     "infra:down": "docker compose down"

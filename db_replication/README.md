@@ -15,7 +15,14 @@ bun run typecheck
 - `GET /health` pings every database (primaries and replicas) and the cache; `200` when all are up, `503` otherwise
 - `POST /users`, `GET /users/:id`, `GET /users`
 
-Real infrastructure (two Postgres shards + Redis): `bun run infra:up`, then set `SHARDS` and `REDIS_URL` as shown in `.env.example`.
+Real infrastructure (two Postgres shards + Redis): `bun run infra:up` starts the compose services `shard-0`, `shard-1` and `redis`. Then set `SHARDS` and `REDIS_URL` as shown in `.env.example`:
+
+```sh
+SHARDS='[{"name":"shard-0","nodes":[{"name":"db-a","url":"postgres://app:app@localhost:5433/app","role":"primary"}]},{"name":"shard-1","nodes":[{"name":"db-b","url":"postgres://app:app@localhost:5434/app","role":"primary"}]}]'
+REDIS_URL=redis://localhost:6380
+```
+
+Shard and node names use lowercase letters, digits and hyphens. Renaming a shard moves its data on the hash ring.
 
 ## Layout
 

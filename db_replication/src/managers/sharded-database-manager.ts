@@ -31,6 +31,17 @@ async function withAddress(action: string, address: string, run: () => Promise<v
   }
 }
 
+type NodeAction = "ping" | "close";
+
+interface ShardNode {
+  readonly shard: Shard;
+  readonly node: Node;
+}
+
+function runOnNode(action: NodeAction, { shard, node }: ShardNode): Promise<void> {
+  return withAddress(action, addressOf(shard, node), () => node.client[action]());
+}
+
 export class ShardedDatabaseManager implements DatabaseManager {
   private replicaCursor = 0;
 
@@ -63,11 +74,11 @@ export class ShardedDatabaseManager implements DatabaseManager {
   }
 
   async ping(): Promise<void> {
-    await Promise.all(this.everyNode().map(({ shard, node }) => withAddress("ping", addressOf(shard, node), () => node.client.ping())));
+    await Promise.all(this.everyNode().map((target) => runOnNode("ping", target)));
   }
 
   async close(): Promise<void> {
-    await Promise.all(this.everyNode().map(({ shard, node }) => withAddress("close", addressOf(shard, node), () => node.client.close())));
+    await Promise.all(this.everyNode().map((target) => runOnNode("close", target)));
   }
 
   private shardFor(key: string): Shard {
@@ -89,7 +100,7 @@ export class ShardedDatabaseManager implements DatabaseManager {
     return replica ?? primaryOf(shard);
   }
 
-  private everyNode(): { shard: Shard; node: Node }[] {
+  private everyNode(): ShardNode[] {
     return this.shards.flatMap((shard) => shard.nodes.map((node) => ({ shard, node })));
   }
 }

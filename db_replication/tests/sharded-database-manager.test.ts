@@ -110,4 +110,13 @@ describe("ShardedDatabaseManager", () => {
     const manager = new ShardedDatabaseManager(broken, new FirstShardStrategy(), silent);
     await expect(manager.close()).rejects.toThrow("close failed for shard-9/db-z: boom");
   });
+
+  test("ping names the failing node's shard/node address among several shards", async () => {
+    const multi: Shard[] = [
+      { name: "shard-0", nodes: [node("db-a", "primary", new FakeSqlClient("a"))] },
+      { name: "shard-1", nodes: [node("db-b", "primary", new FakeSqlClient("b", false))] },
+    ];
+    const manager = new ShardedDatabaseManager(multi, new FirstShardStrategy(), silent);
+    await expect(manager.ping()).rejects.toThrow("ping failed for shard-1/db-b: b is down");
+  });
 });

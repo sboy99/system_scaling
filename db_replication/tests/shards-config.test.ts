@@ -61,4 +61,27 @@ describe("SHARDS config", () => {
       'shard "s" must have exactly one primary',
     );
   });
+
+  test("a bad node name names the shard it belongs to", () => {
+    expect(() => load([{ name: "s-one", nodes: [node("db_a", "primary")] }])).toThrow('shard "s-one"');
+  });
+
+  test("a missing or non-string role names the shard and node", () => {
+    const missing = { name: "db-a", url: "sqlite://:memory:" };
+    expect(() => load([{ name: "s-one", nodes: [missing] }])).toThrow('node "db-a" in shard "s-one"');
+    expect(() => load([{ name: "s-one", nodes: [{ ...missing, role: 5 }] }])).toThrow('node "db-a" in shard "s-one"');
+  });
+
+  test("a missing or empty url names the shard and node", () => {
+    expect(() => load([{ name: "s-one", nodes: [{ name: "db-a", role: "primary" }] }])).toThrow(
+      'node "db-a" in shard "s-one"',
+    );
+    expect(() => load([{ name: "s-one", nodes: [node("db-a", "primary", "")] }])).toThrow(
+      'node "db-a" in shard "s-one"',
+    );
+  });
+
+  test("a shard with no nodes names the shard", () => {
+    expect(() => load([{ name: "s-one", nodes: [] }])).toThrow('shard "s-one" must have at least one node');
+  });
 });

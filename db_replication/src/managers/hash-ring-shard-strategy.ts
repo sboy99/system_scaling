@@ -14,6 +14,26 @@ function hashToPosition(value: string): bigint {
   return createHash("sha256").update(value).digest().subarray(0, HASH_BYTES).readBigUInt64BE(0);
 }
 
+/** Code-point string order (locale-independent). */
+const compareCodePoints = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function compareRingPoints(a: RingPoint, b: RingPoint): number {
+  if (a.position !== b.position) return a.position < b.position ? -1 : 1;
+  return compareCodePoints(a.shardName, b.shardName);
+}
+
+/** Index of the first point at or after `position`, or 0 when it wraps past the end. */
+function firstPointAtOrAfter(ring: readonly RingPoint[], position: bigint): number {
+  let low = 0;
+  let high = ring.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((ring[middle] as RingPoint).position < position) low = middle + 1;
+    else high = middle;
+  }
+  return low === ring.length ? 0 : low;
+}
+
 function buildRing(shardNames: readonly string[]): readonly RingPoint[] {
   return shardNames
     .flatMap((shardName) =>
@@ -22,7 +42,7 @@ function buildRing(shardNames: readonly string[]): readonly RingPoint[] {
         shardName,
       })),
     )
-    .sort((a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : a.shardName.localeCompare(b.shardName)));
+    .sort(compareRingPoints);
 }
 
 /** Consistent hashing: a key goes to the first ring point at or after its hash, wrapping around. */
@@ -38,8 +58,6 @@ export class HashRingShardStrategy implements ShardStrategy {
 
   shardFor(key: string): string {
     const position = hashToPosition(key);
-    const first = this.ring[0] as RingPoint;
-    const owner = this.ring.find((point) => point.position >= position) ?? first;
-    return owner.shardName;
+    return (this.ring[firstPointAtOrAfter(this.ring, position)] as RingPoint).shardName;
   }
 }

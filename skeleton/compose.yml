@@ -10,3 +10,31 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6380:6379"]
+
+  # --- Observability (opt-in): `bun run obs:up` ---
+  otel-collector:
+    profiles: [observability]
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    command: ["--config=/etc/otelcol/config.yml"]
+    volumes: ["./observability/otel-collector.yml:/etc/otelcol/config.yml:ro"]
+    ports: ["4318:4318"]
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.1.0
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+  tempo:
+    profiles: [observability]
+    image: grafana/tempo:2.7.1
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes: ["./observability/tempo.yml:/etc/tempo.yml:ro"]
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:11.5.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3001:3000"]

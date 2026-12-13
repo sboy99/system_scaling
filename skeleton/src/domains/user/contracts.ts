@@ -1,4 +1,3 @@
-import type { Consistency } from "@/core/contracts/database-manager";
 import type { Repository } from "@/core/contracts/repository";
 import type { User } from "./entity";
 
@@ -11,5 +10,3 @@ export interface UserCache {
   set(user: User): Promise<void>;
   invalidate(id: string): Promise<void>;
 }
-
-export type { Consistency };

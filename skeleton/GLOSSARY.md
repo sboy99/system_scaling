@@ -51,3 +51,19 @@ _Avoid_: Partition, bucket
 **Replica**:
 A read-only copy of a shard's database.
 _Avoid_: Follower, slave
+
+**Port**:
+An interface for something outside the application's logic (clock, cache, SQL client, telemetry), with at least two adapters: the real one and a test one.
+_Avoid_: Gateway, abstraction
+
+**Fan-out**:
+A request that must touch every shard because it is not keyed by the shard key, run through the database manager's `queryAll` or `executeAll`.
+_Avoid_: Scatter-gather, broadcast
+
+**Telemetry**:
+The metrics and traces the service emits about itself, behind one port and off unless enabled.
+_Avoid_: Monitoring, observability (those name the stack that consumes it)
+
+**Instrumented decorator**:
+A class that wraps one port's adapter to record a span and metrics around each call, without changing behaviour.
+_Avoid_: Interceptor, middleware

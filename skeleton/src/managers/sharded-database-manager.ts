@@ -4,7 +4,7 @@ import type {
   Shard,
 } from "@/core/contracts/database-manager";
 import type { ShardStrategy } from "@/core/contracts/shard-strategy";
-import type { SqlClient } from "@/core/ports/sql-client";
+import type { SqlClient, SqlValue } from "@/core/ports/sql-client";
 
 export class ShardedDatabaseManager implements DatabaseManager {
   private replicaCursor = 0;
@@ -26,12 +26,23 @@ export class ShardedDatabaseManager implements DatabaseManager {
     return this.readerOf(this.shardFor(key), consistency);
   }
 
-  allPrimaries(): readonly SqlClient[] {
-    return this.shards.map((shard) => shard.primary);
+  get shardCount(): number {
+    return this.shards.length;
   }
 
-  allForRead(consistency: Consistency = "strong"): readonly SqlClient[] {
-    return this.shards.map((shard) => this.readerOf(shard, consistency));
+  async queryAll<T>(
+    sql: string,
+    params?: readonly SqlValue[],
+    consistency: Consistency = "strong",
+  ): Promise<T[]> {
+    const perShard = await Promise.all(
+      this.shards.map((shard) => this.readerOf(shard, consistency).query<T>(sql, params)),
+    );
+    return perShard.flat();
+  }
+
+  async executeAll(sql: string, params?: readonly SqlValue[]): Promise<void> {
+    await Promise.all(this.shards.map((shard) => shard.primary.execute(sql, params)));
   }
 
   async ping(): Promise<void> {

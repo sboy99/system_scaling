@@ -21,6 +21,11 @@ const ShardsSchema = z
   })
   .pipe(z.array(ShardConfigSchema).min(1));
 
+const BooleanFlagSchema = z
+  .enum(["true", "false"])
+  .default("false")
+  .transform((value) => value === "true");
+
 export const ConfigSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(3000),
   HOST: z.string().default("0.0.0.0"),
@@ -28,6 +33,9 @@ export const ConfigSchema = z.object({
   REDIS_URL: z.string().min(1).optional(),
   CACHE_TTL_SECONDS: z.coerce.number().int().min(1).default(60),
   GIT_COMMIT: z.string().min(1).optional(),
+  OTEL_ENABLED: BooleanFlagSchema,
+  OTEL_SERVICE_NAME: z.string().min(1).default("skeleton"),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().default("http://localhost:4318"),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

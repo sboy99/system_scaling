@@ -22,7 +22,7 @@ export class SqlUserRepository implements UserRepository {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )`;
-    await Promise.all(this.databases.allPrimaries().map((db) => db.execute(ddl)));
+    await this.databases.executeAll(ddl);
   }
 
   async create(user: User): Promise<void> {
@@ -54,27 +54,21 @@ export class SqlUserRepository implements UserRepository {
 
   /** Email is not the shard key, so this fans out to every shard (see README). */
   async findByEmail(email: string): Promise<User | null> {
-    const perShard = await Promise.all(
-      this.databases
-        .allForRead("strong")
-        .map((db) => db.query<UserRow>(`SELECT ${COLUMNS} FROM users WHERE email = ?`, [email])),
+    const rows = await this.databases.queryAll<UserRow>(
+      `SELECT ${COLUMNS} FROM users WHERE email = ?`,
+      [email],
     );
-    const row = perShard.flat()[0];
+    const row = rows[0];
     return row ? this.mapper.fromRow(row) : null;
   }
 
   async findAll(consistency: Consistency = "strong"): Promise<User[]> {
-    const perShard = await Promise.all(
-      this.databases
-        .allForRead(consistency)
-        .map((db) =>
-          db.query<UserRow>(
-            `SELECT ${COLUMNS} FROM users ORDER BY created_at ASC LIMIT ${LIST_LIMIT_PER_SHARD}`,
-          ),
-        ),
+    const rows = await this.databases.queryAll<UserRow>(
+      `SELECT ${COLUMNS} FROM users ORDER BY created_at ASC LIMIT ${LIST_LIMIT_PER_SHARD}`,
+      [],
+      consistency,
     );
-    return perShard
-      .flat()
+    return rows
       .map((row) => this.mapper.fromRow(row))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   }

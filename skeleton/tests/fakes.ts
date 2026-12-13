@@ -21,14 +21,18 @@ export class SequentialIdGenerator implements IdGenerator {
 
 export class FakeSqlClient implements SqlClient {
   pings = 0;
+  readonly executed: string[] = [];
   constructor(
     readonly name: string,
     private readonly healthy = true,
+    private readonly rows: readonly unknown[] = [],
   ) {}
   async query<T>(): Promise<T[]> {
-    return [];
+    return [...this.rows] as T[];
   }
-  async execute(): Promise<void> {}
+  async execute(sql: string): Promise<void> {
+    this.executed.push(sql);
+  }
   async ping(): Promise<void> {
     this.pings += 1;
     if (!this.healthy) throw new Error(`${this.name} is down`);

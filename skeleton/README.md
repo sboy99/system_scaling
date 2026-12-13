@@ -17,6 +17,19 @@ bun run typecheck
 
 Real infrastructure (two Postgres shards + Redis): `bun run infra:up`, then set `SHARDS` and `REDIS_URL` as shown in `.env.example`.
 
+## Telemetry (opt-in)
+
+Off by default, so `bun run dev` stays zero-setup. To see metrics and traces locally:
+
+```sh
+bun run obs:up                      # collector, Prometheus, Tempo, Grafana
+OTEL_ENABLED=true bun run dev
+# Grafana: http://localhost:3001 -> "Skeleton overview"; Explore -> Tempo for traces
+bun run obs:down
+```
+
+Instrumentation is decorators wired in `main.ts` (`InstrumentedSqlClient` per connection, `InstrumentedDatabaseManager` for fan-outs, `InstrumentedCache`, `HttpTelemetry`) over the `Telemetry` port, so domain code is untouched. Metrics: `http.server.request.duration`, `db.client.operation.duration` (by `shard` and `role`: primary/replica), `db.fanout.size`, `cache.operation.duration`, `cache.lookups` (hit/miss). Log lines gain a `traceId` while a trace is active. Requests to unmatched routes (404) are not yet recorded in the HTTP metric.
+
 ## Layout
 
 ```
@@ -44,7 +57,7 @@ Per domain: Handler (HTTP) → Service (logic, depends only on interfaces) → R
 
 1. Create `src/domains/<name>/` with entity, contracts, parser, repository, cache, service and handler (copy `user/`).
 2. Have the handler implement `RouteProvider`.
-3. Construct it in `main.ts` and add the handler to `buildApp([...])`.
+3. Construct it in `main.ts`, add its repository to `initializables` and its handler to `buildApp([...])`.
 
 ## Scaling behaviour and trade-offs
 

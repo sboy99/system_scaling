@@ -44,10 +44,73 @@ describe("ShardedDatabaseManager", () => {
     expect(manager.forRead("k", "eventual")).toBe(primary1);
   });
 
-  test("allPrimaries and allForRead cover every shard", () => {
-    const manager = new ShardedDatabaseManager(shards, new FirstShardStrategy());
-    expect(manager.allPrimaries()).toEqual([primary0, primary1]);
-    expect(manager.allForRead("eventual")).toEqual([replica0, primary1]);
+  test("queryAll merges rows from the primary of every shard when reads are strong", async () => {
+    // Arrange
+    const first = new FakeSqlClient("p0", true, [{ id: "a" }]);
+    const second = new FakeSqlClient("p1", true, [{ id: "b" }]);
+    const manager = new ShardedDatabaseManager(
+      [
+        { primary: first, replicas: [new FakeSqlClient("r0", true, [{ id: "stale" }])] },
+        { primary: second, replicas: [] },
+      ],
+      new FirstShardStrategy(),
+    );
+
+    // Act
+    const rows = await manager.queryAll("SELECT 1");
+
+    // Assert
+    expect(rows).toEqual([{ id: "a" }, { id: "b" }]);
+  });
+
+  test("queryAll reads replicas when eventual and one exists", async () => {
+    // Arrange
+    const manager = new ShardedDatabaseManager(
+      [
+        { primary: new FakeSqlClient("p0", true, [{ id: "p" }]), replicas: [new FakeSqlClient("r0", true, [{ id: "r" }])] },
+        { primary: new FakeSqlClient("p1", true, [{ id: "q" }]), replicas: [] },
+      ],
+      new FirstShardStrategy(),
+    );
+
+    // Act
+    const rows = await manager.queryAll("SELECT 1", [], "eventual");
+
+    // Assert
+    expect(rows).toEqual([{ id: "r" }, { id: "q" }]);
+  });
+
+  test("queryAll rejects when any shard fails", async () => {
+    // Arrange
+    const failing = new FakeSqlClient("p1");
+    failing.query = async () => {
+      throw new Error("shard 1 failed");
+    };
+    const manager = new ShardedDatabaseManager(
+      [{ primary: primary0, replicas: [] }, { primary: failing, replicas: [] }],
+      new FirstShardStrategy(),
+    );
+
+    // Act + Assert
+    await expect(manager.queryAll("SELECT 1")).rejects.toThrow("shard 1 failed");
+  });
+
+  test("executeAll runs the statement on every primary and reports the shard count", async () => {
+    // Arrange
+    const first = new FakeSqlClient("p0");
+    const second = new FakeSqlClient("p1");
+    const manager = new ShardedDatabaseManager(
+      [{ primary: first, replicas: [] }, { primary: second, replicas: [] }],
+      new FirstShardStrategy(),
+    );
+
+    // Act
+    await manager.executeAll("CREATE TABLE t");
+
+    // Assert
+    expect(first.executed).toEqual(["CREATE TABLE t"]);
+    expect(second.executed).toEqual(["CREATE TABLE t"]);
+    expect(manager.shardCount).toBe(2);
   });
 
   test("ping rejects when any client is down", async () => {

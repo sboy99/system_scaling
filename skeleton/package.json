@@ -10,9 +10,18 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "infra:up": "docker compose up -d",
-    "infra:down": "docker compose down"
+    "infra:down": "docker compose down",
+    "obs:up": "docker compose --profile observability up -d otel-collector prometheus tempo grafana",
+    "obs:down": "docker compose --profile observability down"
   },
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-trace-base": "^2.12.1",
     "elysia": "latest",
     "zod": "^4.6.7"
   },

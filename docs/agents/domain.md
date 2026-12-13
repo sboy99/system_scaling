@@ -20,7 +20,7 @@ This repo is multi-context: each subproject is its own context, with its own glo
 ├── docs/
 │   ├── agents/
 │   └── adr/                       ← system-wide decisions (created when first needed)
-├── db_replication/
+├── db_scaling/
 │   ├── GLOSSARY.md
 │   └── docs/adr/                  ← context-specific decisions
 └── skeleton/
